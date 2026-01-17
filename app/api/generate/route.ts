@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import OpenAI from 'openai';
 
 const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
 
@@ -36,12 +37,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // For now, return example widgets based on keywords
-    // Later you can integrate with Claude API or other LLM
-    const code = generateWidgetCode(prompt);
-    const title = generateTitle(prompt);
+    // Try AI generation first, fallback to templates if no API key or error
+    let code, title, source;
+    
+    if (process.env.OPENAI_API_KEY) {
+      try {
+        const result = await generateWithAI(prompt);
+        code = result.code;
+        title = result.title;
+        source = 'ai';
+      } catch (aiError) {
+        console.warn('AI generation failed, falling back to templates:', aiError);
+        code = generateWidgetCode(prompt);
+        title = generateTitle(prompt);
+        source = 'template';
+      }
+    } else {
+      code = generateWidgetCode(prompt);
+      title = generateTitle(prompt);
+      source = 'template';
+    }
 
-    return NextResponse.json({ code, title });
+    return NextResponse.json({ code, title, source });
   } catch (error) {
     console.error('Generation error:', error);
     return NextResponse.json(
@@ -58,6 +75,9 @@ function generateTitle(prompt: string): string {
   if (lower.includes('counter')) return 'Counter';
   if (lower.includes('timer') || lower.includes('clock')) return 'Timer';
   if (lower.includes('calculator') || lower.includes('calc')) return 'Calculator';
+  if (lower.includes('calendar') || lower.includes('date')) return 'Calendar';
+  if (lower.includes('weather') || lower.includes('forecast')) return 'Weather';
+  if (lower.includes('bookmark') || lower.includes('link') || lower.includes('url')) return 'Bookmarks';
   return 'Widget';
 }
 
@@ -369,6 +389,272 @@ wrapper.appendChild(grid);
 container.appendChild(wrapper);`;
   }
 
+  // Calendar Widget
+  if (lower.includes('calendar') || lower.includes('date')) {
+    return `
+const wrapper = document.createElement('div');
+wrapper.style.cssText = 'padding: 20px; height: 100%; display: flex; flex-direction: column; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;';
+
+let currentMonth = new Date().getMonth();
+let currentYear = new Date().getFullYear();
+
+const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const header = document.createElement('div');
+header.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;';
+
+const prevBtn = document.createElement('button');
+prevBtn.textContent = '‹';
+prevBtn.style.cssText = 'width: 32px; height: 32px; border: 1px solid #e5e5e5; background: white; border-radius: 50%; font-size: 18px; cursor: pointer; transition: all 0.2s;';
+prevBtn.onmouseenter = () => prevBtn.style.background = '#f5f5f5';
+prevBtn.onmouseleave = () => prevBtn.style.background = 'white';
+prevBtn.onclick = () => {
+  currentMonth--;
+  if (currentMonth < 0) {
+    currentMonth = 11;
+    currentYear--;
+  }
+  renderCalendar();
+};
+
+const monthYear = document.createElement('div');
+monthYear.style.cssText = 'font-size: 16px; font-weight: 500; text-align: center;';
+
+const nextBtn = document.createElement('button');
+nextBtn.textContent = '›';
+nextBtn.style.cssText = 'width: 32px; height: 32px; border: 1px solid #e5e5e5; background: white; border-radius: 50%; font-size: 18px; cursor: pointer; transition: all 0.2s;';
+nextBtn.onmouseenter = () => nextBtn.style.background = '#f5f5f5';
+nextBtn.onmouseleave = () => nextBtn.style.background = 'white';
+nextBtn.onclick = () => {
+  currentMonth++;
+  if (currentMonth > 11) {
+    currentMonth = 0;
+    currentYear++;
+  }
+  renderCalendar();
+};
+
+header.appendChild(prevBtn);
+header.appendChild(monthYear);
+header.appendChild(nextBtn);
+
+const calendar = document.createElement('div');
+calendar.style.cssText = 'flex: 1;';
+
+function renderCalendar() {
+  monthYear.textContent = \`\${monthNames[currentMonth]} \${currentYear}\`;
+  
+  const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const today = new Date();
+  const isCurrentMonth = today.getMonth() === currentMonth && today.getFullYear() === currentYear;
+  const todayDate = today.getDate();
+
+  let html = '<div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 12px;">';
+  
+  // Day headers
+  const dayHeaders = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  dayHeaders.forEach(day => {
+    html += \`<div style="font-weight: 500; color: #999; padding: 8px 0;">\${day}</div>\`;
+  });
+  
+  // Empty cells for days before month starts
+  for (let i = 0; i < firstDay; i++) {
+    html += '<div></div>';
+  }
+  
+  // Days of the month
+  for (let day = 1; day <= daysInMonth; day++) {
+    const isToday = isCurrentMonth && day === todayDate;
+    html += \`<div style="padding: 8px 0; border-radius: 4px; cursor: pointer; \${isToday ? 'background: #000; color: white;' : 'transition: background 0.2s;'}" onmouseover="this.style.background='\${isToday ? '#000' : '#f5f5f5'}'" onmouseout="this.style.background='\${isToday ? '#000' : 'transparent'}'">\${day}</div>\`;
+  }
+  
+  html += '</div>';
+  calendar.innerHTML = html;
+}
+
+wrapper.appendChild(header);
+wrapper.appendChild(calendar);
+container.appendChild(wrapper);
+
+renderCalendar();`;
+  }
+
+  // Weather Widget
+  if (lower.includes('weather') || lower.includes('forecast')) {
+    return `
+const wrapper = document.createElement('div');
+wrapper.style.cssText = 'padding: 24px; height: 100%; display: flex; flex-direction: column; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;';
+
+const weatherData = data.weatherData || {
+  location: 'San Francisco',
+  temp: 72,
+  condition: 'Partly Cloudy',
+  high: 75,
+  low: 65,
+  humidity: 65,
+  wind: 8
+};
+
+const location = document.createElement('div');
+location.textContent = weatherData.location;
+location.style.cssText = 'font-size: 14px; color: #999; margin-bottom: 8px; text-align: center;';
+
+const tempDisplay = document.createElement('div');
+tempDisplay.style.cssText = 'text-align: center; margin-bottom: 16px;';
+
+const temp = document.createElement('div');
+temp.textContent = \`\${weatherData.temp}°\`;
+temp.style.cssText = 'font-size: 64px; font-weight: 200; line-height: 1;';
+
+const condition = document.createElement('div');
+condition.textContent = weatherData.condition;
+condition.style.cssText = 'font-size: 16px; color: #666; margin-top: 8px;';
+
+tempDisplay.appendChild(temp);
+tempDisplay.appendChild(condition);
+
+const details = document.createElement('div');
+details.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; background: #f5f5f5; border-radius: 8px; font-size: 14px;';
+
+const highLow = document.createElement('div');
+highLow.innerHTML = \`<div style="color: #999; font-size: 12px;">HIGH/LOW</div><div style="font-weight: 500;">\${weatherData.high}° / \${weatherData.low}°</div>\`;
+
+const humidity = document.createElement('div');
+humidity.innerHTML = \`<div style="color: #999; font-size: 12px;">HUMIDITY</div><div style="font-weight: 500;">\${weatherData.humidity}%</div>\`;
+
+const wind = document.createElement('div');
+wind.innerHTML = \`<div style="color: #999; font-size: 12px;">WIND</div><div style="font-weight: 500;">\${weatherData.wind} mph</div>\`;
+
+const refresh = document.createElement('div');
+refresh.innerHTML = \`<div style="color: #999; font-size: 12px;">UPDATED</div><div style="font-weight: 500;">\${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>\`;
+
+details.appendChild(highLow);
+details.appendChild(humidity);
+details.appendChild(wind);
+details.appendChild(refresh);
+
+const refreshBtn = document.createElement('button');
+refreshBtn.textContent = 'refresh';
+refreshBtn.style.cssText = 'margin-top: 16px; width: 100%; padding: 10px; border: 1px solid #e5e5e5; background: white; border-radius: 6px; font-size: 13px; cursor: pointer; transition: all 0.2s;';
+refreshBtn.onmouseenter = () => refreshBtn.style.background = '#f5f5f5';
+refreshBtn.onmouseleave = () => refreshBtn.style.background = 'white';
+refreshBtn.onclick = () => {
+  // Simulate weather update with random variations
+  const newTemp = Math.round(weatherData.temp + (Math.random() - 0.5) * 4);
+  const newHumidity = Math.round(weatherData.humidity + (Math.random() - 0.5) * 10);
+  const newWind = Math.round(weatherData.wind + (Math.random() - 0.5) * 3);
+  
+  const updatedData = {
+    ...weatherData,
+    temp: Math.max(60, Math.min(90, newTemp)),
+    humidity: Math.max(30, Math.min(90, newHumidity)),
+    wind: Math.max(0, Math.min(20, newWind))
+  };
+  
+  setData({ weatherData: updatedData });
+  location.textContent = updatedData.location;
+  temp.textContent = \`\${updatedData.temp}°\`;
+  highLow.innerHTML = \`<div style="color: #999; font-size: 12px;">HIGH/LOW</div><div style="font-weight: 500;">\${updatedData.high}° / \${updatedData.low}°</div>\`;
+  humidity.innerHTML = \`<div style="color: #999; font-size: 12px;">HUMIDITY</div><div style="font-weight: 500;">\${updatedData.humidity}%</div>\`;
+  wind.innerHTML = \`<div style="color: #999; font-size: 12px;">WIND</div><div style="font-weight: 500;">\${updatedData.wind} mph</div>\`;
+  refresh.innerHTML = \`<div style="color: #999; font-size: 12px;">UPDATED</div><div style="font-weight: 500;">\${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>\`;
+};
+
+wrapper.appendChild(location);
+wrapper.appendChild(tempDisplay);
+wrapper.appendChild(details);
+wrapper.appendChild(refreshBtn);
+container.appendChild(wrapper);`;
+  }
+
+  // Bookmarks Widget
+  if (lower.includes('bookmark') || lower.includes('link') || lower.includes('url')) {
+    return `
+const wrapper = document.createElement('div');
+wrapper.style.cssText = 'padding: 20px; height: 100%; display: flex; flex-direction: column; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;';
+
+const bookmarks = data.bookmarks || [
+  { name: 'GitHub', url: 'https://github.com' },
+  { name: 'Google', url: 'https://google.com' },
+  { name: 'Stack Overflow', url: 'https://stackoverflow.com' }
+];
+
+const header = document.createElement('div');
+header.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;';
+
+const title = document.createElement('h3');
+title.textContent = 'Quick Links';
+title.style.cssText = 'font-size: 16px; font-weight: 500; margin: 0;';
+
+const addBtn = document.createElement('button');
+addBtn.textContent = '+';
+addBtn.style.cssText = 'width: 28px; height: 28px; border: 1px solid #e5e5e5; background: white; border-radius: 50%; font-size: 16px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center;';
+addBtn.onmouseenter = () => addBtn.style.background = '#f5f5f5';
+addBtn.onmouseleave = () => addBtn.style.background = 'white';
+
+header.appendChild(title);
+header.appendChild(addBtn);
+
+const list = document.createElement('div');
+list.style.cssText = 'flex: 1; overflow-y: auto;';
+
+function renderBookmarks() {
+  list.innerHTML = '';
+  bookmarks.forEach((bookmark, index) => {
+    const item = document.createElement('div');
+    item.style.cssText = 'display: flex; align-items: center; padding: 12px; border-radius: 6px; margin-bottom: 8px; transition: background 0.2s; cursor: pointer;';
+    item.onmouseenter = () => item.style.background = '#f9f9f9';
+    item.onmouseleave = () => item.style.background = 'transparent';
+
+    const favicon = document.createElement('div');
+    favicon.style.cssText = 'width: 16px; height: 16px; margin-right: 12px; background: #f0f0f0; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #999;';
+    favicon.textContent = bookmark.name.charAt(0).toUpperCase();
+
+    const link = document.createElement('a');
+    link.href = bookmark.url;
+    link.textContent = bookmark.name;
+    link.style.cssText = 'flex: 1; text-decoration: none; color: #000; font-size: 14px;';
+    link.target = '_blank';
+    link.onclick = (e) => e.stopPropagation();
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.textContent = '×';
+    deleteBtn.style.cssText = 'width: 20px; height: 20px; border: none; background: none; font-size: 16px; cursor: pointer; opacity: 0; transition: opacity 0.2s; color: #999;';
+    item.onmouseenter = () => deleteBtn.style.opacity = '1';
+    item.onmouseleave = () => deleteBtn.style.opacity = '0';
+    deleteBtn.onclick = (e) => {
+      e.stopPropagation();
+      bookmarks.splice(index, 1);
+      setData({ bookmarks: [...bookmarks] });
+      renderBookmarks();
+    };
+
+    item.appendChild(favicon);
+    item.appendChild(link);
+    item.appendChild(deleteBtn);
+    list.appendChild(item);
+  });
+}
+
+addBtn.onclick = () => {
+  const name = prompt('Bookmark name:');
+  const url = prompt('URL (include https://):');
+  
+  if (name && url) {
+    bookmarks.push({ name, url });
+    setData({ bookmarks: [...bookmarks] });
+    renderBookmarks();
+  }
+};
+
+wrapper.appendChild(header);
+wrapper.appendChild(list);
+container.appendChild(wrapper);
+
+renderBookmarks();`;
+  }
+
   // Default simple widget
   return `
 const wrapper = document.createElement('div');
@@ -380,4 +666,36 @@ text.style.cssText = 'font-size: 18px; color: #999;';
 
 wrapper.appendChild(text);
 container.appendChild(wrapper);`;
+}
+
+async function generateWithAI(prompt: string): Promise<{ code: string; title: string }> {
+  const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY,
+  });
+
+  const completion = await openai.chat.completions.create({
+    model: "gpt-4",
+    messages: [
+      {
+        role: "system",
+        content: SYSTEM_PROMPT
+      },
+      {
+        role: "user",
+        content: `Generate a widget for: ${prompt}\n\nPlease respond with only the JavaScript code, no explanations or markdown.`
+      }
+    ],
+    max_tokens: 2000,
+    temperature: 0.7,
+  });
+
+  const aiCode = completion.choices[0]?.message?.content || '';
+  
+  // Extract title from the prompt
+  const title = generateTitle(prompt);
+  
+  return {
+    code: aiCode.trim(),
+    title
+  };
 }

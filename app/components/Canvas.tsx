@@ -9,6 +9,8 @@ interface CanvasProps {
   onDeleteWidget: (id: string) => void;
   onEditWidget: (id: string, prompt: string) => void;
   isGenerating: boolean;
+  selectedWidgetId: string | null;
+  onSelectWidget: (id: string | null) => void;
 }
 
 export default function Canvas({
@@ -16,10 +18,15 @@ export default function Canvas({
   onUpdateWidget,
   onDeleteWidget,
   onEditWidget,
-  isGenerating
+  isGenerating,
+  selectedWidgetId,
+  onSelectWidget
 }: CanvasProps) {
   return (
-    <div className="absolute inset-0 w-full h-full">
+    <div 
+      className="absolute inset-0 w-full h-full"
+      onClick={() => onSelectWidget(null)}
+    >
       {widgets.map((widget) => (
         <WidgetContainer
           key={widget.id}
@@ -28,6 +35,8 @@ export default function Canvas({
           onDelete={onDeleteWidget}
           onEdit={onEditWidget}
           isGenerating={isGenerating}
+          isSelected={selectedWidgetId === widget.id}
+          onSelect={() => onSelectWidget(widget.id)}
         />
       ))}
     </div>
