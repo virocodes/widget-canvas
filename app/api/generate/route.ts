@@ -36,10 +36,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Security: Validate and sanitize user input
+    const sanitizedPrompt = sanitizePrompt(prompt);
+    if (!sanitizedPrompt || sanitizedPrompt.length > 500) {
+      return NextResponse.json(
+        { error: 'Invalid prompt. Must be 1-500 characters.' },
+        { status: 400 }
+      );
+    }
+
     // For now, return example widgets based on keywords
     // Later you can integrate with Claude API or other LLM
-    const code = generateWidgetCode(prompt);
-    const title = generateTitle(prompt);
+    const code = generateWidgetCode(sanitizedPrompt);
+    const title = generateTitle(sanitizedPrompt);
+
+    // Security: Validate generated code before returning
+    if (!isValidGeneratedCode(code)) {
+      return NextResponse.json(
+        { error: 'Generated code failed security validation' },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({ code, title });
   } catch (error) {
@@ -49,6 +66,47 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Security: Sanitize user prompt to prevent injection attacks
+function sanitizePrompt(prompt: string): string {
+  return prompt
+    .trim()
+    .replace(/[<>]/g, '') // Remove HTML brackets
+    .replace(/javascript:/gi, '') // Remove javascript: protocol
+    .replace(/data:/gi, '') // Remove data: protocol
+    .replace(/on\w+\s*=/gi, '') // Remove event handlers
+    .substring(0, 500); // Limit length
+}
+
+// Security: Validate generated code for safety
+function isValidGeneratedCode(code: string): boolean {
+  const dangerousPatterns = [
+    /eval\s*\(/,
+    /Function\s*\(/,
+    /setTimeout\s*\(/,
+    /setInterval\s*\(/,
+    /XMLHttpRequest/,
+    /fetch\s*\(/,
+    /document\.write/,
+    /innerHTML\s*=/,
+    /outerHTML\s*=/,
+    /insertAdjacentHTML/,
+    /localStorage/,
+    /sessionStorage/,
+    /window\.location/,
+    /window\.open/,
+    /postMessage/,
+    /Worker/,
+    /import\s*\(/,
+    /require\s*\(/,
+    /process\./,
+    /global\./,
+    /<script/i,
+    /javascript:/i
+  ];
+
+  return !dangerousPatterns.some(pattern => pattern.test(code));
 }
 
 function generateTitle(prompt: string): string {

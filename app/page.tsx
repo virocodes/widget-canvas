@@ -9,22 +9,49 @@ export default function Home() {
   const [widgets, setWidgets] = useState<Widget[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // Security: Validate and sanitize widget data from localStorage
+  function validateWidgetData(widget: any): boolean {
+    return widget &&
+           typeof widget.id === 'string' &&
+           typeof widget.title === 'string' &&
+           typeof widget.code === 'string' &&
+           typeof widget.position === 'object' &&
+           typeof widget.position.x === 'number' &&
+           typeof widget.position.y === 'number' &&
+           typeof widget.size === 'object' &&
+           typeof widget.size.width === 'number' &&
+           typeof widget.size.height === 'number';
+  }
+
   // Load widgets from localStorage on mount
   useEffect(() => {
     const stored = localStorage.getItem('widgets');
     if (stored) {
       try {
-        setWidgets(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        // Security: Validate each widget before loading
+        const validWidgets = Array.isArray(parsed) 
+          ? parsed.filter(validateWidgetData)
+          : [];
+        setWidgets(validWidgets);
       } catch (e) {
         console.error('Failed to load widgets:', e);
+        // Security: Clear corrupted data
+        localStorage.removeItem('widgets');
       }
     }
   }, []);
 
   // Save widgets to localStorage whenever they change
   useEffect(() => {
-    if (widgets.length > 0 || localStorage.getItem('widgets')) {
-      localStorage.setItem('widgets', JSON.stringify(widgets));
+    try {
+      if (widgets.length > 0 || localStorage.getItem('widgets')) {
+        // Security: Validate widgets before saving
+        const validWidgets = widgets.filter(validateWidgetData);
+        localStorage.setItem('widgets', JSON.stringify(validWidgets));
+      }
+    } catch (e) {
+      console.error('Failed to save widgets:', e);
     }
   }, [widgets]);
 
