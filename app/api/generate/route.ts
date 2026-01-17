@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateInput, validateWidgetCode } from '../../lib/security';
 
 const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
 
@@ -29,6 +30,7 @@ export async function POST(req: NextRequest) {
   try {
     const { prompt } = await req.json();
 
+    // Validate input
     if (!prompt) {
       return NextResponse.json(
         { error: 'Prompt is required' },
@@ -36,10 +38,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // For now, return example widgets based on keywords
-    // Later you can integrate with Claude API or other LLM
-    const code = generateWidgetCode(prompt);
-    const title = generateTitle(prompt);
+    // Validate and sanitize prompt
+    const promptValidation = validateInput(prompt);
+    if (!promptValidation.isValid) {
+      return NextResponse.json(
+        { error: 'Invalid prompt: ' + promptValidation.error },
+        { status: 400 }
+      );
+    }
+
+    // Generate widget code
+    const code = generateWidgetCode(promptValidation.sanitized!);
+    const title = generateTitle(promptValidation.sanitized!);
+
+    // Validate generated code for security
+    const codeValidation = validateWidgetCode(code);
+    if (!codeValidation.isValid) {
+      console.error('Generated code failed security validation:', codeValidation.error);
+      return NextResponse.json(
+        { error: 'Failed to generate secure widget code' },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({ code, title });
   } catch (error) {
@@ -81,7 +101,10 @@ const list = document.createElement('div');
 list.style.cssText = 'flex: 1; overflow-y: auto;';
 
 function render() {
-  list.innerHTML = '';
+  // Clear list safely
+  while (list.firstChild) {
+    list.removeChild(list.firstChild);
+  }
   todos.forEach((todo, index) => {
     const item = document.createElement('div');
     item.style.cssText = 'display: flex; align-items: center; padding: 12px; border-radius: 6px; margin-bottom: 8px; transition: background 0.2s;';

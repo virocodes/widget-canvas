@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { validateWidgetCode, createSecureSandbox } from '../lib/security';
 
 interface WidgetRendererProps {
   code: string;
@@ -17,22 +18,28 @@ export default function WidgetRenderer({ code, data, onDataChange }: WidgetRende
 
     try {
       setError(null);
-      containerRef.current.innerHTML = '';
 
-      // Create a sandboxed function to execute the widget code
-      const widgetFunction = new Function('container', 'data', 'setData', `
-        try {
-          ${code}
-        } catch (err) {
-          throw new Error('Widget execution error: ' + err.message);
-        }
-      `);
+      // Validate widget code for security
+      const validation = validateWidgetCode(code);
+      if (!validation.isValid) {
+        throw new Error(validation.error || 'Invalid widget code');
+      }
 
-      // Execute the widget code
-      widgetFunction(containerRef.current, data, onDataChange);
+      // Clear container safely
+      while (containerRef.current.firstChild) {
+        containerRef.current.removeChild(containerRef.current.firstChild);
+      }
+
+      // Execute widget code in secure sandbox
+      createSecureSandbox(code, containerRef.current, data, onDataChange);
     } catch (err) {
       console.error('Widget render error:', err);
       setError(err instanceof Error ? err.message : 'Unknown error');
+      
+      // Clear container on error
+      while (containerRef.current?.firstChild) {
+        containerRef.current.removeChild(containerRef.current.firstChild);
+      }
     }
   }, [code, data, onDataChange]);
 
