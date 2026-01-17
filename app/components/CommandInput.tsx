@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, KeyboardEvent } from 'react';
+import { validateInput } from '../lib/security';
 
 interface CommandInputProps {
   onGenerate: (prompt: string) => void;
@@ -10,10 +11,20 @@ interface CommandInputProps {
 export default function CommandInput({ onGenerate, isGenerating }: CommandInputProps) {
   const [value, setValue] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && value.trim() && !isGenerating) {
-      onGenerate(value.trim());
+      // Validate input before sending
+      const validation = validateInput(value.trim());
+      if (!validation.isValid) {
+        setError(validation.error || 'Invalid input');
+        setTimeout(() => setError(null), 3000);
+        return;
+      }
+      
+      setError(null);
+      onGenerate(validation.sanitized!);
       setValue('');
     }
   };
@@ -37,7 +48,10 @@ export default function CommandInput({ onGenerate, isGenerating }: CommandInputP
           onBlur={() => setIsFocused(false)}
           placeholder={isGenerating ? "Generating..." : "describe a widget..."}
           disabled={isGenerating}
-          className="w-full px-6 py-4 text-[15px] outline-none bg-transparent disabled:opacity-50"
+          className={`w-full px-6 py-4 text-[15px] outline-none bg-transparent disabled:opacity-50 ${
+            error ? 'placeholder-red-500' : ''
+          }`}
+          maxLength={1000}
         />
         {isGenerating && (
           <div className="absolute right-5 top-1/2 -translate-y-1/2">
@@ -45,6 +59,11 @@ export default function CommandInput({ onGenerate, isGenerating }: CommandInputP
           </div>
         )}
       </div>
+      {error && (
+        <p className="text-center text-[13px] text-red-500 mt-2">
+          {error}
+        </p>
+      )}
       <p className="text-center text-[13px] text-[#999] mt-3">
         press enter to generate
       </p>
