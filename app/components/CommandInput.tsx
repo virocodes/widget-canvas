@@ -46,7 +46,7 @@ export default function CommandInput({ onGenerate, isGenerating }: CommandInputP
         )}
       </div>
       <p className="text-center text-[13px] text-[#999] mt-3">
-        press enter to generate
+        press enter to generate • tab to select • delete to remove • escape to deselect • ⌘n to focus
       </p>
     </div>
   );

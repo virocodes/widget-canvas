@@ -8,6 +8,7 @@ import { Widget } from './types';
 export default function Home() {
   const [widgets, setWidgets] = useState<Widget[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
 
   // Load widgets from localStorage on mount
   useEffect(() => {
@@ -27,6 +28,71 @@ export default function Home() {
       localStorage.setItem('widgets', JSON.stringify(widgets));
     }
   }, [widgets]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger shortcuts when typing in inputs
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      // Delete key - delete selected widget
+      if (e.key === 'Delete' && selectedWidgetId) {
+        handleDeleteWidget(selectedWidgetId);
+        return;
+      }
+
+      // Escape key - deselect widget
+      if (e.key === 'Escape') {
+        setSelectedWidgetId(null);
+        return;
+      }
+
+      // Tab key - cycle through widgets
+      if (e.key === 'Tab' && !e.shiftKey) {
+        e.preventDefault();
+        if (widgets.length === 0) return;
+        
+        if (!selectedWidgetId) {
+          setSelectedWidgetId(widgets[0].id);
+        } else {
+          const currentIndex = widgets.findIndex(w => w.id === selectedWidgetId);
+          const nextIndex = (currentIndex + 1) % widgets.length;
+          setSelectedWidgetId(widgets[nextIndex].id);
+        }
+        return;
+      }
+
+      // Shift+Tab - cycle backwards through widgets
+      if (e.key === 'Tab' && e.shiftKey) {
+        e.preventDefault();
+        if (widgets.length === 0) return;
+        
+        if (!selectedWidgetId) {
+          setSelectedWidgetId(widgets[widgets.length - 1].id);
+        } else {
+          const currentIndex = widgets.findIndex(w => w.id === selectedWidgetId);
+          const prevIndex = currentIndex === 0 ? widgets.length - 1 : currentIndex - 1;
+          setSelectedWidgetId(widgets[prevIndex].id);
+        }
+        return;
+      }
+
+      // Ctrl/Cmd + N - focus new widget input
+      if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+        e.preventDefault();
+        const input = document.querySelector('input[type="text"]') as HTMLInputElement;
+        if (input) {
+          input.focus();
+        }
+        return;
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedWidgetId, widgets]);
 
   const handleGenerate = async (prompt: string) => {
     setIsGenerating(true);
@@ -68,6 +134,9 @@ export default function Home() {
 
   const handleDeleteWidget = (id: string) => {
     setWidgets(widgets.filter(w => w.id !== id));
+    if (selectedWidgetId === id) {
+      setSelectedWidgetId(null);
+    }
   };
 
   const handleEditWidget = async (id: string, editPrompt: string) => {
@@ -109,6 +178,8 @@ export default function Home() {
         onDeleteWidget={handleDeleteWidget}
         onEditWidget={handleEditWidget}
         isGenerating={isGenerating}
+        selectedWidgetId={selectedWidgetId}
+        onSelectWidget={setSelectedWidgetId}
       />
       <CommandInput
         onGenerate={handleGenerate}
