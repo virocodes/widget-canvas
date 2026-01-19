@@ -27,11 +27,29 @@ container.appendChild(wrapper);`;
 
 export async function POST(req: NextRequest) {
   try {
-    const { prompt } = await req.json();
+    const body = await req.json();
+    const { prompt } = body;
 
-    if (!prompt) {
+    // Validate prompt
+    if (!prompt || typeof prompt !== 'string') {
       return NextResponse.json(
-        { error: 'Prompt is required' },
+        { error: 'Prompt is required and must be a string' },
+        { status: 400 }
+      );
+    }
+
+    // Check prompt length
+    if (prompt.length > 1000) {
+      return NextResponse.json(
+        { error: 'Prompt is too long (max 1000 characters)' },
+        { status: 400 }
+      );
+    }
+
+    // Check for empty or whitespace-only prompt
+    if (prompt.trim().length === 0) {
+      return NextResponse.json(
+        { error: 'Prompt cannot be empty' },
         { status: 400 }
       );
     }

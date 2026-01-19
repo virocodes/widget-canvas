@@ -2,11 +2,58 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
   try {
-    const { code, prompt, title } = await req.json();
+    const body = await req.json();
+    const { code, prompt, title } = body;
 
-    if (!code || !prompt) {
+    // Validate required fields
+    if (!code || typeof code !== 'string') {
       return NextResponse.json(
-        { error: 'Code and prompt are required' },
+        { error: 'Code is required and must be a string' },
+        { status: 400 }
+      );
+    }
+
+    if (!prompt || typeof prompt !== 'string') {
+      return NextResponse.json(
+        { error: 'Prompt is required and must be a string' },
+        { status: 400 }
+      );
+    }
+
+    // Validate title if provided
+    if (title && typeof title !== 'string') {
+      return NextResponse.json(
+        { error: 'Title must be a string' },
+        { status: 400 }
+      );
+    }
+
+    // Check length limits
+    if (code.length > 50000) {
+      return NextResponse.json(
+        { error: 'Code is too long (max 50000 characters)' },
+        { status: 400 }
+      );
+    }
+
+    if (prompt.length > 1000) {
+      return NextResponse.json(
+        { error: 'Prompt is too long (max 1000 characters)' },
+        { status: 400 }
+      );
+    }
+
+    // Check for empty or whitespace-only values
+    if (code.trim().length === 0) {
+      return NextResponse.json(
+        { error: 'Code cannot be empty' },
+        { status: 400 }
+      );
+    }
+
+    if (prompt.trim().length === 0) {
+      return NextResponse.json(
+        { error: 'Prompt cannot be empty' },
         { status: 400 }
       );
     }
