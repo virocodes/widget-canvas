@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, MouseEvent } from 'react';
 import { Widget } from '../types';
 import WidgetRenderer from './WidgetRenderer';
+import ErrorBoundary from './ErrorBoundary';
 
 interface WidgetContainerProps {
   widget: Widget;
@@ -76,7 +77,7 @@ export default function WidgetContainer({
     setIsEditing(false);
   };
 
-  const handleWidgetDataChange = (data: Record<string, any>) => {
+  const handleWidgetDataChange = (data: Record<string, unknown>) => {
     onUpdate(widget.id, { data });
   };
 
@@ -142,11 +143,13 @@ export default function WidgetContainer({
 
       {/* Widget Content */}
       <div className="widget-content h-[calc(100%-53px)] overflow-auto">
-        <WidgetRenderer
-          code={widget.code}
-          data={widget.data || {}}
-          onDataChange={handleWidgetDataChange}
-        />
+        <ErrorBoundary>
+          <WidgetRenderer
+            code={widget.code}
+            data={widget.data || {}}
+            onDataChange={handleWidgetDataChange}
+          />
+        </ErrorBoundary>
       </div>
     </div>
   );

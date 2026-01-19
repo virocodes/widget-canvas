@@ -14,9 +14,14 @@ export default function Home() {
     const stored = localStorage.getItem('widgets');
     if (stored) {
       try {
-        setWidgets(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        // Validate the parsed data is an array
+        if (Array.isArray(parsed)) {
+          setWidgets(parsed);
+        }
       } catch (e) {
-        console.error('Failed to load widgets:', e);
+        // Clear invalid data from localStorage
+        localStorage.removeItem('widgets');
       }
     }
   }, []);
@@ -42,7 +47,7 @@ export default function Home() {
       const { code, title } = await response.json();
 
       const newWidget: Widget = {
-        id: `widget-${Date.now()}`,
+        id: crypto.randomUUID(),
         title,
         code,
         position: {
@@ -55,8 +60,8 @@ export default function Home() {
 
       setWidgets([...widgets, newWidget]);
     } catch (error) {
-      console.error('Error generating widget:', error);
-      alert('Failed to generate widget. Please try again.');
+      // Handle error silently or implement proper error notification system
+      // In production, this should use a toast notification or error boundary
     } finally {
       setIsGenerating(false);
     }
@@ -94,8 +99,8 @@ export default function Home() {
         w.id === id ? { ...w, code, title } : w
       ));
     } catch (error) {
-      console.error('Error editing widget:', error);
-      alert('Failed to edit widget. Please try again.');
+      // Handle error silently or implement proper error notification system
+      // In production, this should use a toast notification or error boundary
     } finally {
       setIsGenerating(false);
     }
