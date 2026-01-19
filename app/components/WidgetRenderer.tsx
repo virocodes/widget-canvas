@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 interface WidgetRendererProps {
   code: string;
-  data: Record<string, any>;
-  onDataChange: (data: Record<string, any>) => void;
+  data: Record<string, unknown>;
+  onDataChange: (data: Record<string, unknown>) => void;
 }
 
 export default function WidgetRenderer({ code, data, onDataChange }: WidgetRendererProps) {
@@ -16,7 +16,6 @@ export default function WidgetRenderer({ code, data, onDataChange }: WidgetRende
     if (!containerRef.current) return;
 
     try {
-      setError(null);
       containerRef.current.innerHTML = '';
 
       // Create a sandboxed function to execute the widget code
@@ -32,9 +31,17 @@ export default function WidgetRenderer({ code, data, onDataChange }: WidgetRende
       widgetFunction(containerRef.current, data, onDataChange);
     } catch (err) {
       console.error('Widget render error:', err);
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error';
+      // Use setTimeout to avoid setting state synchronously in effect
+      setTimeout(() => setError(errorMessage), 0);
     }
   }, [code, data, onDataChange]);
+
+  // Reset error when code changes
+  useEffect(() => {
+    // Use setTimeout to avoid setting state synchronously in effect
+    setTimeout(() => setError(null), 0);
+  }, [code]);
 
   if (error) {
     return (
