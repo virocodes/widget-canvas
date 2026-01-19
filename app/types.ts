@@ -4,7 +4,7 @@ export interface Widget {
   code: string;
   position: { x: number; y: number };
   size: { width: number; height: number };
-  data?: Record<string, any>;
+  data?: Record<string, unknown>;
 }
 
 export interface WidgetProps {
