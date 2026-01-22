@@ -1,5 +1,84 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// Security: Rate limiting store (in production, use Redis)
+const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT = 10; // requests per minute
+const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute in milliseconds
+
+// Security: Input validation and sanitization
+function validatePrompt(prompt: string): { isValid: boolean; error?: string } {
+  if (!prompt || typeof prompt !== 'string') {
+    return { isValid: false, error: 'Prompt is required and must be a string' };
+  }
+
+  // Length validation
+  if (prompt.length < 3 || prompt.length > 500) {
+    return { isValid: false, error: 'Prompt must be between 3 and 500 characters' };
+  }
+
+  // Content validation - check for malicious patterns
+  const maliciousPatterns = [
+    /<script/i,
+    /javascript:/i,
+    /on\w+\s*=/i,
+    /eval\s*\(/i,
+    /function\s*\(/i,
+    /document\.cookie/i,
+    /localStorage/i,
+    /sessionStorage/i,
+    /window\./i,
+    /global\./i,
+    /process\./i,
+    /require\s*\(/i,
+    /import\s+/i
+  ];
+
+  for (const pattern of maliciousPatterns) {
+    if (pattern.test(prompt)) {
+      return { isValid: false, error: 'Prompt contains prohibited content' };
+    }
+  }
+
+  return { isValid: true };
+}
+
+// Security: Rate limiting middleware
+function checkRateLimit(clientId: string): boolean {
+  const now = Date.now();
+  const clientData = rateLimitStore.get(clientId);
+
+  if (!clientData || now > clientData.resetTime) {
+    rateLimitStore.set(clientId, { count: 1, resetTime: now + RATE_LIMIT_WINDOW });
+    return true;
+  }
+
+  if (clientData.count >= RATE_LIMIT) {
+    return false;
+  }
+
+  clientData.count++;
+  return true;
+}
+
+// Security: Get client identifier for rate limiting
+function getClientId(req: NextRequest): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  const ip = forwarded ? forwarded.split(',')[0] : req.ip || 'unknown';
+  return ip;
+}
+
+// Security: Sanitize generated code
+function sanitizeCode(code: string): string {
+  // Remove any potentially dangerous patterns
+  return code
+    .replace(/eval\s*\(/gi, '/* eval removed */(')
+    .replace(/Function\s*\(/gi, '/* Function removed */(')
+    .replace(/setTimeout\s*\(/gi, '/* setTimeout removed */(')
+    .replace(/setInterval\s*\(/gi, '/* setInterval removed */(')
+    .replace(/XMLHttpRequest/gi, '/* XMLHttpRequest removed */')
+    .replace(/fetch\s*\(/gi, '/* fetch removed */(');
+}
+
 const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
 
 Rules:
@@ -27,21 +106,41 @@ container.appendChild(wrapper);`;
 
 export async function POST(req: NextRequest) {
   try {
+    // Security: Check rate limiting
+    const clientId = getClientId(req);
+    if (!checkRateLimit(clientId)) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     const { prompt } = await req.json();
 
-    if (!prompt) {
+    // Security: Validate input
+    const validation = validatePrompt(prompt);
+    if (!validation.isValid) {
       return NextResponse.json(
-        { error: 'Prompt is required' },
+        { error: validation.error },
         { status: 400 }
       );
     }
 
-    // For now, return example widgets based on keywords
-    // Later you can integrate with Claude API or other LLM
+    // Generate widget code
     const code = generateWidgetCode(prompt);
     const title = generateTitle(prompt);
 
-    return NextResponse.json({ code, title });
+    // Security: Sanitize generated code
+    const sanitizedCode = sanitizeCode(code);
+
+    // Security: Add security headers
+    const response = NextResponse.json({ code: sanitizedCode, title });
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    response.headers.set('X-Frame-Options', 'DENY');
+    response.headers.set('X-XSS-Protection', '1; mode=block');
+    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    return response;
   } catch (error) {
     console.error('Generation error:', error);
     return NextResponse.json(
