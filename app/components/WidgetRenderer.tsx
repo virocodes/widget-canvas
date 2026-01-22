@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 interface WidgetRendererProps {
   code: string;
-  data: Record<string, any>;
-  onDataChange: (data: Record<string, any>) => void;
+  data: Record<string, unknown>;
+  onDataChange: (data: Record<string, unknown>) => void;
 }
 
 export default function WidgetRenderer({ code, data, onDataChange }: WidgetRendererProps) {
@@ -17,18 +17,63 @@ export default function WidgetRenderer({ code, data, onDataChange }: WidgetRende
 
     try {
       setError(null);
-      containerRef.current.innerHTML = '';
+      // Clear container safely - remove all child elements instead of innerHTML
+      while (containerRef.current.firstChild) {
+        containerRef.current.removeChild(containerRef.current.firstChild);
+      }
 
-      // Create a sandboxed function to execute the widget code
-      const widgetFunction = new Function('container', 'data', 'setData', `
-        try {
-          ${code}
-        } catch (err) {
-          throw new Error('Widget execution error: ' + err.message);
+      // Validate and sanitize code before execution
+      if (!code || typeof code !== 'string') {
+        throw new Error('Invalid widget code');
+      }
+
+      // Check for dangerous patterns
+      const dangerousPatterns = [
+        /eval\s*\(/,
+        /Function\s*\(/,
+        /document\.write/,
+        /innerHTML\s*=/,
+        /outerHTML\s*=/,
+        /localStorage\s*\./,
+        /sessionStorage\s*\./,
+        /window\./,
+        /document\./,
+        /location\./,
+        /navigator\./
+      ];
+
+      for (const pattern of dangerousPatterns) {
+        if (pattern.test(code)) {
+          throw new Error('Code contains potentially dangerous operations');
         }
-      `);
+      }
 
-      // Execute the widget code
+      // Create a sandboxed function with limited scope
+      const sandboxedCode = `
+        (function(container, data, setData) {
+          'use strict';
+          const document = { createElement: function(tag) { 
+            if (typeof tag !== 'string' || !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(tag)) {
+              throw new Error('Invalid tag name');
+            }
+            return window.document.createElement(tag); 
+          }};
+          const console = { 
+            log: function() {}, 
+            error: function() {}, 
+            warn: function() {} 
+          };
+          
+          try {
+            ${code}
+          } catch (err) {
+            throw new Error('Widget execution error: ' + err.message);
+          }
+        })
+      `;
+
+      // Create and execute the sandboxed function
+      const widgetFunction = new Function('return ' + sandboxedCode)();
       widgetFunction(containerRef.current, data, onDataChange);
     } catch (err) {
       console.error('Widget render error:', err);

@@ -76,7 +76,7 @@ export default function WidgetContainer({
     setIsEditing(false);
   };
 
-  const handleWidgetDataChange = (data: Record<string, any>) => {
+  const handleWidgetDataChange = (data: Record<string, unknown>) => {
     onUpdate(widget.id, { data });
   };
 
