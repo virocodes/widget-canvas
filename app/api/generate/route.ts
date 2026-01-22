@@ -1,37 +1,72 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
+// Simple in-memory rate limiting (for production, use Redis or similar)
+const rateLimit = new Map<string, { count: number; resetTime: number }>();
+const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+const RATE_LIMIT_MAX_REQUESTS = 10;
 
-Rules:
-1. Use vanilla JavaScript - NO React, Vue, or other frameworks
-2. The code will be executed with three parameters: container (DOM element), data (object), and setData (function)
-3. Create all elements using document.createElement and append to container
-4. Use modern CSS with inline styles or style tags
-5. Keep the code clean, minimal, and functional
-6. For interactive widgets (todo lists, notes, etc.), use the data object to persist state
-7. Call setData(newData) whenever the data changes to persist it
-8. Make the UI beautiful and minimal - clean white backgrounds, subtle borders, good spacing
-9. Use the SF Pro font family: font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif
-10. Return ONLY the JavaScript code, no markdown, no explanations
-
-Example structure for a todo widget:
-const wrapper = document.createElement('div');
-wrapper.style.cssText = 'padding: 20px; height: 100%;';
-
-const todos = data.todos || [];
-
-// Create UI elements...
-// Add event listeners that call setData({ todos: newTodos })
-
-container.appendChild(wrapper);`;
+// SYSTEM_PROMPT is reserved for future AI integration
+// const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
+//
+// Rules:
+// 1. Use vanilla JavaScript - NO React, Vue, or other frameworks
+// 2. The code will be executed with three parameters: container (DOM element), data (object), and setData (function)
+// 3. Create all elements using document.createElement and append to container
+// 4. Use modern CSS with inline styles or style tags
+// 5. Keep the code clean, minimal, and functional
+// 6. For interactive widgets (todo lists, notes, etc.), use the data object to persist state
+// 7. Call setData(newData) whenever the data changes to persist it
+// 8. Make the UI beautiful and minimal - clean white backgrounds, subtle borders, good spacing
+// 9. Use the SF Pro font family: font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif
+// 10. Return ONLY the JavaScript code, no markdown, no explanations
+//
+// Example structure for a todo widget:
+// const wrapper = document.createElement('div');
+// wrapper.style.cssText = 'padding: 20px; height: 100%;';
+//
+// const todos = data.todos || [];
+//
+// // Create UI elements...
+// // Add event listeners that call setData({ todos: newTodos })
+//
+// container.appendChild(wrapper);`;
 
 export async function POST(req: NextRequest) {
   try {
+    // Rate limiting
+    const clientIP = req.ip || req.headers.get('x-forwarded-for') || 'unknown';
+    const now = Date.now();
+    const clientRateLimit = rateLimit.get(clientIP);
+
+    if (clientRateLimit) {
+      if (now > clientRateLimit.resetTime) {
+        // Reset window
+        rateLimit.set(clientIP, { count: 1, resetTime: now + RATE_LIMIT_WINDOW });
+      } else if (clientRateLimit.count >= RATE_LIMIT_MAX_REQUESTS) {
+        return NextResponse.json(
+          { error: 'Rate limit exceeded. Please try again later.' },
+          { status: 429 }
+        );
+      } else {
+        clientRateLimit.count++;
+      }
+    } else {
+      rateLimit.set(clientIP, { count: 1, resetTime: now + RATE_LIMIT_WINDOW });
+    }
+
     const { prompt } = await req.json();
 
     if (!prompt) {
       return NextResponse.json(
         { error: 'Prompt is required' },
+        { status: 400 }
+      );
+    }
+
+    // Security: Validate and sanitize prompt input
+    if (!isValidPrompt(prompt)) {
+      return NextResponse.json(
+        { error: 'Invalid prompt: Contains forbidden characters or patterns' },
         { status: 400 }
       );
     }
@@ -49,6 +84,28 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Security: Validate prompt input
+function isValidPrompt(prompt: string): boolean {
+  // Check length
+  if (prompt.length > 1000 || prompt.length < 3) {
+    return false;
+  }
+
+  // Check for dangerous patterns
+  const dangerousPatterns = [
+    /<script/i,
+    /javascript:/i,
+    /on\w+\s*=/i,
+    /eval\s*\(/i,
+    /Function\s*\(/i,
+    /document\.write/i,
+    /innerHTML\s*=/i,
+    /outerHTML\s*=/i
+  ];
+
+  return !dangerousPatterns.some(pattern => pattern.test(prompt));
 }
 
 function generateTitle(prompt: string): string {
