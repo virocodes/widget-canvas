@@ -1,53 +1,82 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { rateLimit, addSecurityHeaders } from '@/lib/security';
 
-const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
+// const SYSTEM_PROMPT = `You are a widget code generator. Generate clean, functional JavaScript code for interactive widgets.
 
-Rules:
-1. Use vanilla JavaScript - NO React, Vue, or other frameworks
-2. The code will be executed with three parameters: container (DOM element), data (object), and setData (function)
-3. Create all elements using document.createElement and append to container
-4. Use modern CSS with inline styles or style tags
-5. Keep the code clean, minimal, and functional
-6. For interactive widgets (todo lists, notes, etc.), use the data object to persist state
-7. Call setData(newData) whenever the data changes to persist it
-8. Make the UI beautiful and minimal - clean white backgrounds, subtle borders, good spacing
-9. Use the SF Pro font family: font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif
-10. Return ONLY the JavaScript code, no markdown, no explanations
+// Rules:
+// 1. Use vanilla JavaScript - NO React, Vue, or other frameworks
+// 2. The code will be executed with three parameters: container (DOM element), data (object), and setData (function)
+// 3. Create all elements using document.createElement and append to container
+// 4. Use modern CSS with inline styles or style tags
+// 5. Keep the code clean, minimal, and functional
+// 6. For interactive widgets (todo lists, notes, etc.), use the data object to persist state
+// 7. Call setData(newData) whenever the data changes to persist it
+// 8. Make the UI beautiful and minimal - clean white backgrounds, subtle borders, good spacing
+// 9. Use the SF Pro font family: font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif
+// 10. Return ONLY the JavaScript code, no markdown, no explanations
 
-Example structure for a todo widget:
-const wrapper = document.createElement('div');
-wrapper.style.cssText = 'padding: 20px; height: 100%;';
+// Example structure for a todo widget:
+// const wrapper = document.createElement('div');
+// wrapper.style.cssText = 'padding: 20px; height: 100%;';
 
-const todos = data.todos || [];
+// const todos = data.todos || [];
 
-// Create UI elements...
-// Add event listeners that call setData({ todos: newTodos })
+// // Create UI elements...
+// // Add event listeners that call setData({ todos: newTodos })
 
-container.appendChild(wrapper);`;
+// container.appendChild(wrapper);`;
 
 export async function POST(req: NextRequest) {
+  // Apply rate limiting
+  const rateLimitResponse = rateLimit(req);
+  if (rateLimitResponse) return rateLimitResponse;
+
   try {
     const { prompt } = await req.json();
 
-    if (!prompt) {
+    // Input validation and sanitization
+    if (!prompt || typeof prompt !== 'string') {
       return NextResponse.json(
-        { error: 'Prompt is required' },
+        { error: 'Valid prompt is required' },
+        { status: 400 }
+      );
+    }
+
+    // Length validation
+    if (prompt.length > 1000) {
+      return NextResponse.json(
+        { error: 'Prompt too long (max 1000 characters)' },
+        { status: 400 }
+      );
+    }
+
+    // Content sanitization - remove potentially dangerous characters
+    const sanitizedPrompt = prompt
+      .replace(/[<>]/g, '') // Remove HTML brackets
+      .replace(/[\x00-\x1F\x7F]/g, '') // Remove control characters
+      .trim();
+
+    if (!sanitizedPrompt) {
+      return NextResponse.json(
+        { error: 'Invalid prompt content' },
         { status: 400 }
       );
     }
 
     // For now, return example widgets based on keywords
     // Later you can integrate with Claude API or other LLM
-    const code = generateWidgetCode(prompt);
-    const title = generateTitle(prompt);
+    const code = generateWidgetCode(sanitizedPrompt);
+    const title = generateTitle(sanitizedPrompt);
 
-    return NextResponse.json({ code, title });
+    const response = NextResponse.json({ code, title });
+    return addSecurityHeaders(response);
   } catch (error) {
     console.error('Generation error:', error);
-    return NextResponse.json(
+    const errorResponse = NextResponse.json(
       { error: 'Failed to generate widget' },
       { status: 500 }
     );
+    return addSecurityHeaders(errorResponse);
   }
 }
 
@@ -81,7 +110,10 @@ const list = document.createElement('div');
 list.style.cssText = 'flex: 1; overflow-y: auto;';
 
 function render() {
-  list.innerHTML = '';
+  // Clear list safely - remove all child elements instead of innerHTML
+  while (list.firstChild) {
+    list.removeChild(list.firstChild);
+  }
   todos.forEach((todo, index) => {
     const item = document.createElement('div');
     item.style.cssText = 'display: flex; align-items: center; padding: 12px; border-radius: 6px; margin-bottom: 8px; transition: background 0.2s;';
